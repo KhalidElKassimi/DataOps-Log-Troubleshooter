@@ -376,6 +376,27 @@ class AgentContextTests(unittest.TestCase):
             self.assertEqual(result["status"], "assessed")
             self.assertEqual(result["evidence"], "\n".join(self.content.splitlines()[1:3]))
 
+    def test_assessment_accepts_21_line_range_for_schema_conflict_and_failed_write(self):
+        source = (ROOT / "notebooks" / "01_ingest_sales_pipeline.py").read_text(encoding="utf-8")
+        self.ns["INGEST_SOURCE"] = {"content": source}
+        with redirect_stdout(io.StringIO()):
+            oversized = self.ns["execute_tool"]("assess_incident", {
+                "category": "code",
+                "reason": "The input schema conflicts with the Delta table at the failing write.",
+                "start_line": 56,
+                "end_line": 77,
+            })
+            result = self.ns["execute_tool"]("assess_incident", {
+                "category": "code",
+                "reason": "The input schema conflicts with the Delta table at the failing write.",
+                "start_line": 57,
+                "end_line": 77,
+            })
+        self.assertEqual(oversized["status"], "error")
+        self.assertEqual(result["status"], "assessed")
+        self.assertIn("StringType()", result["evidence"])
+        self.assertIn("saveAsTable", result["evidence"])
+
     def test_failed_assessment_is_bounded_and_still_attempts_alert(self):
         with self.assertRaisesRegex(RuntimeError, "Qualification impossible après 2 tentatives"):
             self._check_pr_workflow("code", [], assessments=[
