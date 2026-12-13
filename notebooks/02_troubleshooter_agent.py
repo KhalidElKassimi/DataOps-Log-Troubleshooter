@@ -460,7 +460,7 @@ AGENT_TOOLS = [
                     "category": {"type": "string", "enum": ["code", "configuration", "uncertain"]},
                     "reason": {"type": "string", "description": "Cause, preuves précises et justification de la correction ou du blocage."},
                     "start_line": {"type": "integer", "minimum": 0, "description": "Première ligne de l'emplacement de l'erreur dans numbered_source (base 1) : instruction qui échoue et code fautif. La PR ne pourra modifier que les cellules de cette plage. Utiliser 0 si aucune preuve de code."},
-                    "end_line": {"type": "integer", "minimum": 0, "description": "Dernière ligne incluse, 21 lignes de preuve maximum (bornes incluses). Utiliser 0 si aucune preuve de code."}
+                    "end_line": {"type": "integer", "minimum": 0, "description": "Dernière ligne de preuve incluse dans numbered_source, sans limite de longueur de la plage. Utiliser 0 si aucune preuve de code."}
                 },
                 "required": ["category", "reason", "start_line", "end_line"],
                 "additionalProperties": False
@@ -581,7 +581,7 @@ def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         lines = INGEST_SOURCE["content"].splitlines() if INGEST_SOURCE else []
         valid_range = (
             type(start) is int and type(end) is int
-            and 1 <= start <= end <= len(lines) and end - start + 1 <= 21
+            and 1 <= start <= end <= len(lines)
         )
         evidence = "\n".join(lines[start - 1:end]) if valid_range else ""
         if category not in ("code", "configuration", "uncertain") or not isinstance(reason, str) or not reason.strip():
@@ -591,8 +591,7 @@ def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         ):
             message = (
                 f"Pour code, fournissez start_line et end_line entre 1 et {len(lines)}, "
-                "sur 21 lignes maximum (bornes incluses) contenant du code. Choisissez la plage contiguë la plus courte ; "
-                "si plusieurs preuves sont éloignées, sélectionnez la ligne fautive la plus précise et citez les autres dans reason. "
+                "avec start_line <= end_line et une plage contenant du code, sans limite de longueur. "
                 "Utilisez les numéros de numbered_source ; "
                 "ne recopiez pas l'extrait, il sera extrait automatiquement."
             )
@@ -775,8 +774,8 @@ Ne prétends pas avoir testé un correctif dans Spark : seule sa syntaxe est vé
 1. Crée un ticket Azure DevOps basé sur les faits observés. Distingue la cause confirmée d'une hypothèse.
 2. Appelle read_ingestion_notebook puis assess_incident pour qualifier la cause avec ses preuves.
    Pour assess_incident, indique les numéros start_line et end_line de numbered_source, pas un extrait recopié.
-   Choisis la plage contiguë la plus courte possible, 21 lignes maximum (bornes incluses) ; si plusieurs preuves sont éloignées,
-   sélectionne la ligne fautive la plus précise et cite les autres dans reason.
+   Choisis une plage contiguë contenant les preuves pertinentes, sans limite de longueur,
+   même si le schéma attendu, le code fautif et l'instruction qui échoue sont éloignés.
    Cette plage est l'emplacement de l'erreur (instruction qui échoue et code fautif) : la PR ne pourra modifier
    que les cellules qui la contiennent (fix_allowed_lines).
    Les numéros commencent à 1 et ne font pas partie du code. L'outil extrait lui-même les lignes de preuve.
